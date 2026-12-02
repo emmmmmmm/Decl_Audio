@@ -99,6 +99,32 @@ Add a `"spatialization"` block to a behavior for panned, distance-attenuated pla
 
 Set source position via `SetPosition(engine, entityId, x, y, z)` and listener via `SetListenerPosition(engine, x, y, z)`.
 
+### Asset encoding
+
+Source assets can be WAV, FLAC, MP3 or Ogg Vorbis (48 kHz, mono or stereo). When a bank is built into a `.dacbank` (see [CLI](#cli)), its audio is stored uncompressed by default. To store it as Ogg Vorbis instead, add `assetEncoding` to the bank's root object:
+
+```json
+{
+  "assetEncoding": { "codec": "vorbis", "quality": 0.5 },
+  "behaviors": [ ... ]
+}
+```
+
+| Field     | Values                                   | Default |
+|-----------|------------------------------------------|---------|
+| `codec`   | `"pcm"` (uncompressed float), `"vorbis"` | `"pcm"` |
+| `quality` | `-0.1` .. `1.0` (Vorbis VBR quality)     | `0.5`   |
+
+Quality guide (approximate bitrates for 48 kHz stereo):
+
+| `quality` | ~Bitrate   | Good for                                                         |
+|-----------|------------|------------------------------------------------------------------|
+| `0.3`     | ~112 kbps  | Ambience, dialogue, sounds that play quietly or under other audio |
+| `0.5`     | ~160 kbps  | Default. Most sound effects; hard to tell apart from the source   |
+| `0.7`     | ~224 kbps  | Music, and transient-heavy sounds such as impacts and cymbals     |
+
+Vorbis banks are typically 10–15x smaller than uncompressed ones. The setting applies to every asset in the bank, and the engine decodes all assets into memory when the bank loads, so it has no effect on playback cost.
+
 ### Blend example
 
 ```json
@@ -163,9 +189,11 @@ The engine ships as a compiled shared library (DLL/.so) with this C header as th
 
 Output: `x64/Debug/Decl_Audio/Decl_Audio.dll`
 
-**g++ (alternative):**
+**CMake (Linux / cross-platform, CMake ≥ 3.21):**
 ```bash
-g++ -std=c++20 -Iinclude -Isrc/platform/win32 src/**/*.cpp tests/*.cpp -o decl_audio_tests
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j
+./build/decl_audio_tests
 ```
 
 ## CLI
@@ -185,3 +213,37 @@ destroy <entity>
 dump
 exit
 ```
+
+### Validator
+
+`Decl_Audio.Validator` checks an authoring file and builds it into a binary `.dacbank`:
+
+```bash
+Decl_Audio.Validator validate <behavior-bank.json>
+Decl_Audio.Validator build    <behavior-bank.json> <output.dacbank>
+```
+
+`build` applies the bank's [`assetEncoding`](#asset-encoding) and prints the size of the audio data before and after encoding.
+
+## Third-party code
+
+| Library                                                  | Used for                                    | License                 |
+|----------------------------------------------------------|---------------------------------------------|-------------------------|
+| [miniaudio](https://github.com/mackron/miniaudio)        | Audio device I/O, WAV/FLAC/MP3 decoding     | Public domain / MIT-0   |
+| [stb_vorbis](https://github.com/nothings/stb)            | Ogg Vorbis decoding (runtime)               | Public domain / MIT     |
+| [libogg, libvorbis](https://xiph.org/)                   | Ogg Vorbis encoding (Validator only)        | BSD-3-Clause            |
+| [nlohmann/json](https://github.com/nlohmann/json)        | Authoring JSON parsing                      | MIT                     |
+| [Quaternion](https://github.com/FrankAstier/quaternion) | Rotation math                               | MIT                     |
+
+Third-party code keeps its own license; see the license notice in each library's files under `src/ThirdParty/`.
+
+## License
+
+Decl_Audio is dual-licensed under either of
+
+- [MIT license](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual-licensed as above, without any additional terms or conditions.
