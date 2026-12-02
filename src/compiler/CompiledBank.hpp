@@ -86,6 +86,7 @@ namespace decl_audio::compiler
         std::vector<TagId> tag_group_head;         // canonical TagId for the exclusive namespace group (same first component)
 
         std::vector<std::string> asset_paths;
+        AssetEncoding asset_encoding; // build-time setting; not serialized (each stored asset records its own codec)
         std::uint32_t max_program_node_count = 0;
         std::uint32_t max_program_parameter_slot_count = 0;
         std::uint32_t max_program_concurrent_voices = 0;

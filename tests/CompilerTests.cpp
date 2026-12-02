@@ -380,6 +380,34 @@ namespace
 
         return true;
     }
+
+    bool TestLoopCountOnNonLoopNodesWarns()
+    {
+        const std::filesystem::path fixture_path = GetFixturePath("LoopCountIgnoredBehaviorBank.json");
+        const decl_audio::compiler::CompileResult compile_result = decl_audio::compiler::LoadCompiledBankFromJsonFile(fixture_path);
+        const std::string diagnostics = decl_audio::DumpDiagnostics(compile_result.diagnostics);
+
+        if (!Expect(!compile_result.HasErrors(), "ignored loopCount should warn, not fail compilation"))
+        {
+            std::cerr << diagnostics;
+            return false;
+        }
+        if (!Expect(compile_result.diagnostics.size() == 3, "only the random, oneshot and sequence nodes should warn about loopCount"))
+        {
+            std::cerr << diagnostics;
+            return false;
+        }
+        if (!Expect(diagnostics.find("warning: ") != std::string::npos, "ignored loopCount should be reported as a warning"))
+            return false;
+        if (!Expect(diagnostics.find("random nodes ignore loopCount") != std::string::npos, "diagnostics should report loopCount on random nodes"))
+            return false;
+        if (!Expect(diagnostics.find("oneshot nodes ignore loopCount") != std::string::npos, "diagnostics should report loopCount on oneshot nodes"))
+            return false;
+        if (!Expect(diagnostics.find("sequence nodes ignore loopCount") != std::string::npos, "diagnostics should report loopCount on structural nodes"))
+            return false;
+
+        return true;
+    }
 } // namespace
 
 bool RunCompilerTests()
@@ -403,6 +431,9 @@ bool RunCompilerTests()
         return false;
 
     if (!TestAudioConfigDefaultsAndValidation())
+        return false;
+
+    if (!TestLoopCountOnNonLoopNodesWarns())
         return false;
 
     std::cout << "Compiler tests passed\n";

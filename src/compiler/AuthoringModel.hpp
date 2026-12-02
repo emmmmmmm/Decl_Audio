@@ -52,5 +52,6 @@ namespace decl_audio::compiler
     struct AuthoringDocument final
     {
         std::vector<AuthoringBehavior> behaviors;
+        AssetEncoding asset_encoding;
     };
 } // namespace decl_audio::compiler

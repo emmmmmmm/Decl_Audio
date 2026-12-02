@@ -54,4 +54,18 @@ namespace decl_audio::compiler
     };
 
     using ContainerType = NodeType;
+
+    // How an asset's audio is stored inside a built .dacbank. Values are part of the bank file format.
+    enum class AssetCodec : std::uint32_t
+    {
+        PcmF32 = 0, // raw interleaved float32
+        Vorbis = 1, // Ogg Vorbis stream
+    };
+
+    // Per-bank encoding settings, applied when a bank is built (Validator `build`).
+    struct AssetEncoding final
+    {
+        AssetCodec codec = AssetCodec::PcmF32;
+        float vorbis_quality = 0.5f; // libvorbis VBR quality, -0.1 .. 1.0
+    };
 } // namespace decl_audio::compiler

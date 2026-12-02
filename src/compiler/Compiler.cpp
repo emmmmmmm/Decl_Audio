@@ -44,6 +44,12 @@ namespace decl_audio::compiler
                 diagnostics.push_back(MakeError(location,
                                                 "behavior '" + std::string(behavior_id) + "' " + std::string(msg)));
             }
+
+            void Warning(const decl_audio::SourceLocation &location, std::string_view msg)
+            {
+                diagnostics.push_back(MakeWarning(location,
+                                                  "behavior '" + std::string(behavior_id) + "' " + std::string(msg)));
+            }
         };
 
         [[nodiscard]] std::uint16_t RequireProgramParameterSlot(ProgramLoweringContext &context,
@@ -96,6 +102,9 @@ namespace decl_audio::compiler
 
             if (!parameter_allowed && !authoring_node.parameter.empty())
                 context.Error(authoring_node.location, std::string(node_name) + " nodes do not allow parameters");
+
+            if (authoring_node.loop_count != 0)
+                context.Warning(authoring_node.location, std::string(node_name) + " nodes ignore loopCount (only loop nodes repeat)");
         }
 
         [[nodiscard]] std::uint32_t LowerNode(ProgramLoweringContext &context,
@@ -173,6 +182,8 @@ namespace decl_audio::compiler
                 ValidateLeafShape(authoring_node, context, "oneshot");
                 if (authoring_node.assets.size() != 1)
                     context.Error(authoring_node.location, "oneshot nodes require exactly one asset");
+                if (authoring_node.loop_count != 0)
+                    context.Warning(authoring_node.location, "oneshot nodes ignore loopCount (only loop nodes repeat)");
                 InternNodeAssets();
                 break;
 
@@ -191,6 +202,8 @@ namespace decl_audio::compiler
                 ValidateLeafShape(authoring_node, context, "random");
                 if (authoring_node.assets.empty())
                     context.Error(authoring_node.location, "random nodes require at least one asset");
+                if (authoring_node.loop_count != 0)
+                    context.Warning(authoring_node.location, "random nodes ignore loopCount (only loop nodes repeat)");
                 InternNodeAssets();
                 break;
             }
@@ -220,6 +233,7 @@ namespace decl_audio::compiler
     CompileResult CompileAuthoringDocument(const AuthoringDocument &document)
     {
         CompileResult result;
+        result.bank.asset_encoding = document.asset_encoding;
 
         for (const AuthoringBehavior &behavior : document.behaviors)
         {

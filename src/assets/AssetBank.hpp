@@ -26,6 +26,17 @@ namespace decl_audio::assets
         }
     };
 
+    // An asset as stored in a built .dacbank: codec tag, format metadata and the encoded payload.
+    // Produced by tools (AssetEncoder), consumed by the bank loader via DecodeEncodedAsset.
+    struct EncodedAsset final
+    {
+        compiler::AssetCodec codec = compiler::AssetCodec::PcmF32;
+        std::uint64_t frame_count = 0;
+        std::uint32_t channel_count = 0;
+        std::uint32_t sample_rate = 0;
+        std::vector<std::uint8_t> bytes;
+    };
+
     struct AssetBank final
     {
         std::vector<DecodedBuffer> buffers;
@@ -54,5 +65,9 @@ namespace decl_audio::assets
     };
 
     [[nodiscard]] LoadResult LoadAssetBank(const compiler::CompiledBank &compiled_bank, const std::filesystem::path &source_path);
+    // Decodes an encoded asset into float PCM. The decoded format must match the stored metadata exactly
+    // (channels, sample rate, frame count); any mismatch is an error. Returns false and sets out_error on failure.
+    [[nodiscard]] bool DecodeEncodedAsset(const EncodedAsset &asset, DecodedBuffer &out_buffer, std::string &out_error);
+
     [[nodiscard]] std::string DumpAssetBank(const compiler::CompiledBank &compiled_bank, const AssetBank &asset_bank);
 } // namespace decl_audio::assets

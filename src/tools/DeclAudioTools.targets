@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Bank-building tool sources (asset encoding) for MSBuild projects that write .dacbank files
+  (Validator, Tests). Mirrors the decl_audio_xiph + decl_audio_tools targets in CMakeLists.txt.
+  The runtime DLL project must NOT import this: the engine only decodes.
+
+  Import after the project's ItemDefinitionGroups, before Microsoft.Cpp.targets.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <DeclAudioThirdPartyDir>$(MSBuildThisFileDirectory)..\ThirdParty\</DeclAudioThirdPartyDir>
+    <DeclAudioXiphIncludes>$(DeclAudioThirdPartyDir)libogg\include;$(DeclAudioThirdPartyDir)libvorbis\include</DeclAudioXiphIncludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ClCompile Include="$(MSBuildThisFileDirectory)AssetEncoder.cpp">
+      <AdditionalIncludeDirectories>$(DeclAudioXiphIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemGroup>
+
+  <ItemGroup Label="libogg + libvorbis (encoder)">
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libogg\src\bitwise.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libogg\src\framing.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\analysis.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\bitrate.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\block.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\codebook.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\envelope.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\floor0.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\floor1.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\info.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\lookup.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\lpc.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\lsp.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\mapping0.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\mdct.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\psy.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\registry.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\res0.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\sharedbook.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\smallft.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\synthesis.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\vorbisenc.c" />
+    <DeclAudioXiphSource Include="$(DeclAudioThirdPartyDir)libvorbis\lib\window.c" />
+
+    <ClCompile Include="@(DeclAudioXiphSource)">
+      <CompileAs>CompileAsC</CompileAs>
+      <AdditionalIncludeDirectories>$(DeclAudioXiphIncludes);$(DeclAudioThirdPartyDir)libvorbis\lib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <ConformanceMode>false</ConformanceMode>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ObjectFileName>$(IntDir)xiph\</ObjectFileName>
+    </ClCompile>
+  </ItemGroup>
+</Project>

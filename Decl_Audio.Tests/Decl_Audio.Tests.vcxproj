@@ -173,6 +173,7 @@
     <None Include="..\tests\data\PlaybackBehaviorBank.json" />
     <None Include="..\tests\data\ValidBehaviorBank.json" />
   </ItemGroup>
+  <Import Project="..\src\tools\DeclAudioTools.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

@@ -1,0 +1,36 @@
+{
+  "assetEncoding": {
+    "codec": "vorbis",
+    "quality": 0.6
+  },
+  "behaviors": [
+    {
+      "id": "ambience.wind",
+      "matchTags": [
+        "weather.windy"
+      ],
+      "program": [
+        {
+          "type": "loop",
+          "asset": "audio/test_48_24_2ch.wav",
+          "loopCount": -1
+        }
+      ]
+    },
+    {
+      "id": "ui.click",
+      "matchTags": [
+        "ui.clicked"
+      ],
+      "program": [
+        {
+          "type": "random",
+          "assets": [
+            "audio/test_48_24_1ch.wav",
+            "audio/test_48_24_1ch_2.wav"
+          ]
+        }
+      ]
+    }
+  ]
+}

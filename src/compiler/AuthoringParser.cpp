@@ -440,6 +440,47 @@ namespace decl_audio::compiler
 
             return behavior;
         }
+
+        // "assetEncoding": { "codec": "pcm" | "vorbis", "quality": -0.1 .. 1.0 }
+        void ParseAssetEncoding(const Json &encoding_json,
+                                std::string_view source_path,
+                                AssetEncoding &out_encoding,
+                                std::vector<decl_audio::Diagnostic> &diagnostics)
+        {
+            if (!encoding_json.is_object())
+            {
+                diagnostics.push_back(MakeError(source_path, "assetEncoding", "must be an object"));
+                return;
+            }
+
+            if (encoding_json.contains("codec"))
+            {
+                const Json &codec_json = encoding_json["codec"];
+                const std::string codec = codec_json.is_string() ? codec_json.get<std::string>() : std::string();
+                if (codec == "pcm")
+                    out_encoding.codec = AssetCodec::PcmF32;
+                else if (codec == "vorbis")
+                    out_encoding.codec = AssetCodec::Vorbis;
+                else
+                    diagnostics.push_back(MakeError(source_path, "assetEncoding.codec", "must be one of: \"pcm\", \"vorbis\""));
+            }
+
+            if (encoding_json.contains("quality"))
+            {
+                const Json &quality_json = encoding_json["quality"];
+                const float quality = IsNumber(quality_json) ? quality_json.get<float>() : -1.0f;
+                if (!IsNumber(quality_json) || quality < -0.1f || quality > 1.0f)
+                    diagnostics.push_back(MakeError(source_path, "assetEncoding.quality", "must be a number between -0.1 and 1.0"));
+                else
+                    out_encoding.vorbis_quality = quality;
+            }
+
+            for (const auto &[key, value] : encoding_json.items())
+            {
+                if (key != "codec" && key != "quality")
+                    diagnostics.push_back(MakeError(source_path, "assetEncoding." + key, "unknown field"));
+            }
+        }
     } // namespace
 
     ParseResult ParseAuthoringJson(std::string_view source_text, std::string_view source_path)
@@ -468,6 +509,9 @@ namespace decl_audio::compiler
             }
 
             behaviors_json = &root["behaviors"];
+
+            if (root.contains("assetEncoding"))
+                ParseAssetEncoding(root["assetEncoding"], source_path, result.document.asset_encoding, result.diagnostics);
         }
         else
         {

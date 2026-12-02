@@ -150,6 +150,7 @@
     <ClCompile Include="..\..\src\compiler\Compiler.cpp" />
     <ClCompile Include="..\..\src\compiler\CompilerIO.cpp" />
   </ItemGroup>
+  <Import Project="..\..\src\tools\DeclAudioTools.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

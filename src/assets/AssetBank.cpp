@@ -3,6 +3,7 @@
 #include "AssetBank.hpp"
 #include "../third_party/Miniaudio.hpp"
 
+#include <cstring>
 #include <sstream>
 
 namespace decl_audio::assets
@@ -33,6 +34,97 @@ namespace decl_audio::assets
             return ma_decoder_init_file(narrow_path.c_str(), &config, &decoder);
 #endif
         }
+
+        [[nodiscard]] ma_decoder_config MakeDecoderConfig(ma_encoding_format encoding_format)
+        {
+            ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+            config.encodingFormat = encoding_format;
+            return config;
+        }
+
+        // Validates the decoder's output format against engine requirements and reads every frame into out_buffer.
+        // Takes ownership of the decoder (always uninitialized on return).
+        [[nodiscard]] bool DecodeAllFrames(ma_decoder &decoder, DecodedBuffer &out_buffer, std::string &out_error)
+        {
+            struct DecoderGuard
+            {
+                ma_decoder &decoder;
+                ~DecoderGuard() { ma_decoder_uninit(&decoder); }
+            } guard{decoder};
+
+            ma_format format = ma_format_unknown;
+            ma_uint32 channels = 0;
+            ma_uint32 sample_rate = 0;
+            const ma_result format_result = ma_decoder_get_data_format(&decoder, &format, &channels, &sample_rate, nullptr, 0);
+            if (format_result != MA_SUCCESS)
+            {
+                out_error = "failed to query decoder format; " + FormatDecoderError(format_result);
+                return false;
+            }
+
+            if (format != ma_format_f32)
+            {
+                out_error = "decoder did not produce float samples";
+                return false;
+            }
+
+            if (channels == 0 || channels > 2)
+            {
+                out_error = "unsupported channel count " + std::to_string(channels) + "; MVP supports mono or stereo assets only";
+                return false;
+            }
+
+            if (sample_rate != kRequiredSampleRate)
+            {
+                out_error = "unsupported sample rate " + std::to_string(sample_rate) + " Hz; expected " + std::to_string(kRequiredSampleRate) + " Hz";
+                return false;
+            }
+
+            ma_uint64 frame_count = 0;
+            const ma_result length_result = ma_decoder_get_length_in_pcm_frames(&decoder, &frame_count);
+            if (length_result != MA_SUCCESS)
+            {
+                out_error = "failed to query decoded frame count; " + FormatDecoderError(length_result);
+                return false;
+            }
+
+            DecodedBuffer decoded_buffer;
+            decoded_buffer.frame_count = frame_count;
+            decoded_buffer.channel_count = channels;
+            decoded_buffer.sample_rate = sample_rate;
+            decoded_buffer.samples.resize(static_cast<std::size_t>(frame_count * channels));
+
+            ma_uint64 total_frames_read = 0;
+            while (total_frames_read < frame_count)
+            {
+                ma_uint64 frames_read = 0;
+                const ma_result read_result = ma_decoder_read_pcm_frames(
+                    &decoder,
+                    decoded_buffer.samples.data() + static_cast<std::size_t>(total_frames_read * channels),
+                    frame_count - total_frames_read,
+                    &frames_read);
+
+                total_frames_read += frames_read;
+
+                if (read_result == MA_AT_END || frames_read == 0)
+                    break;
+
+                if (read_result != MA_SUCCESS)
+                {
+                    out_error = "failed while decoding; " + FormatDecoderError(read_result);
+                    return false;
+                }
+            }
+
+            if (total_frames_read != frame_count)
+            {
+                out_error = "decoder stopped early; expected " + std::to_string(frame_count) + " frames, got " + std::to_string(total_frames_read);
+                return false;
+            }
+
+            out_buffer = std::move(decoded_buffer);
+            return true;
+        }
     } // namespace
 
     LoadResult LoadAssetBank(const compiler::CompiledBank &compiled_bank, const std::filesystem::path &source_path)
@@ -62,86 +154,11 @@ namespace decl_audio::assets
                 continue;
             }
 
-            ma_format format = ma_format_unknown;
-            ma_uint32 channels = 0;
-            ma_uint32 sample_rate = 0;
-            const ma_result format_result = ma_decoder_get_data_format(&decoder, &format, &channels, &sample_rate, nullptr, 0);
-            if (format_result != MA_SUCCESS)
-            {
-                ma_decoder_uninit(&decoder);
-                result.diagnostics.push_back(MakeError(source_str, object_path, "failed to query decoder format for " + resolved_path.string() + "; " + FormatDecoderError(format_result)));
-                continue;
-            }
-
-            if (format != ma_format_f32)
-            {
-                ma_decoder_uninit(&decoder);
-                result.diagnostics.push_back(MakeError(source_str, object_path, "decoder did not produce float samples"));
-                continue;
-            }
-
-            if (channels == 0 || channels > 2)
-            {
-                ma_decoder_uninit(&decoder);
-                result.diagnostics.push_back(MakeError(source_str, object_path, "unsupported channel count " + std::to_string(channels) + "; MVP supports mono or stereo assets only"));
-                continue;
-            }
-
-            if (sample_rate != kRequiredSampleRate)
-            {
-                ma_decoder_uninit(&decoder);
-                result.diagnostics.push_back(MakeError(source_str, object_path, "unsupported sample rate " + std::to_string(sample_rate) + " Hz; expected " + std::to_string(kRequiredSampleRate) + " Hz"));
-                continue;
-            }
-
-            ma_uint64 frame_count = 0;
-            const ma_result length_result = ma_decoder_get_length_in_pcm_frames(&decoder, &frame_count);
-            if (length_result != MA_SUCCESS)
-            {
-                ma_decoder_uninit(&decoder);
-                result.diagnostics.push_back(MakeError(source_str, object_path, "failed to query decoded frame count for " + resolved_path.string() + "; " + FormatDecoderError(length_result)));
-                continue;
-            }
-
             DecodedBuffer decoded_buffer;
-            decoded_buffer.frame_count = frame_count;
-            decoded_buffer.channel_count = channels;
-            decoded_buffer.sample_rate = sample_rate;
-            decoded_buffer.samples.resize(static_cast<std::size_t>(frame_count * channels));
-
-            ma_uint64 total_frames_read = 0;
-            while (total_frames_read < frame_count)
+            std::string error;
+            if (!DecodeAllFrames(decoder, decoded_buffer, error))
             {
-                ma_uint64 frames_read = 0;
-                const ma_result read_result = ma_decoder_read_pcm_frames(
-                    &decoder,
-                    decoded_buffer.samples.data() + static_cast<std::size_t>(total_frames_read * channels),
-                    frame_count - total_frames_read,
-                    &frames_read);
-
-                if (read_result != MA_SUCCESS)
-                {
-                    ma_decoder_uninit(&decoder);
-                    result.diagnostics.push_back(MakeError(source_str, object_path, "failed while decoding " + resolved_path.string() + "; " + FormatDecoderError(read_result)));
-                    decoded_buffer.samples.clear();
-                    total_frames_read = 0;
-                    break;
-                }
-
-                if (frames_read == 0)
-                    break;
-
-                total_frames_read += frames_read;
-            }
-
-            ma_decoder_uninit(&decoder);
-
-            if (decoded_buffer.samples.empty() && frame_count != 0)
-                continue;
-
-            if (total_frames_read != frame_count)
-            {
-                result.diagnostics.push_back(MakeError(source_str, object_path, "decoder stopped early for " + resolved_path.string() + "; expected " + std::to_string(frame_count) + " frames, got " + std::to_string(total_frames_read)));
+                result.diagnostics.push_back(MakeError(source_str, object_path, error + " (" + resolved_path.string() + ")"));
                 continue;
             }
 
@@ -150,6 +167,65 @@ namespace decl_audio::assets
         }
 
         return result;
+    }
+
+    bool DecodeEncodedAsset(const EncodedAsset &asset, DecodedBuffer &out_buffer, std::string &out_error)
+    {
+        DecodedBuffer decoded;
+
+        switch (asset.codec)
+        {
+        case compiler::AssetCodec::PcmF32:
+        {
+            const std::size_t sample_count = static_cast<std::size_t>(asset.frame_count * asset.channel_count);
+            if (asset.bytes.size() != sample_count * sizeof(float))
+            {
+                out_error = "pcm payload size " + std::to_string(asset.bytes.size()) + " does not match " +
+                            std::to_string(sample_count) + " samples";
+                return false;
+            }
+            decoded.frame_count = asset.frame_count;
+            decoded.channel_count = asset.channel_count;
+            decoded.sample_rate = asset.sample_rate;
+            decoded.samples.resize(sample_count);
+            if (sample_count > 0)
+                std::memcpy(decoded.samples.data(), asset.bytes.data(), asset.bytes.size());
+            break;
+        }
+
+        case compiler::AssetCodec::Vorbis:
+        {
+            const ma_decoder_config config = MakeDecoderConfig(ma_encoding_format_vorbis);
+            ma_decoder decoder{};
+            const ma_result init_result = ma_decoder_init_memory(asset.bytes.data(), asset.bytes.size(), &config, &decoder);
+            if (init_result != MA_SUCCESS)
+            {
+                out_error = "failed to initialize vorbis decoder; " + FormatDecoderError(init_result);
+                return false;
+            }
+            if (!DecodeAllFrames(decoder, decoded, out_error))
+                return false;
+            break;
+        }
+
+        default:
+            out_error = "unknown asset codec " + std::to_string(static_cast<std::uint32_t>(asset.codec));
+            return false;
+        }
+
+        if (decoded.frame_count != asset.frame_count ||
+            decoded.channel_count != asset.channel_count ||
+            decoded.sample_rate != asset.sample_rate)
+        {
+            out_error = "decoded format (" + std::to_string(decoded.frame_count) + " frames, " +
+                        std::to_string(decoded.channel_count) + " ch, " + std::to_string(decoded.sample_rate) +
+                        " Hz) does not match stored metadata (" + std::to_string(asset.frame_count) + " frames, " +
+                        std::to_string(asset.channel_count) + " ch, " + std::to_string(asset.sample_rate) + " Hz)";
+            return false;
+        }
+
+        out_buffer = std::move(decoded);
+        return true;
     }
 
     std::string DumpAssetBank(const compiler::CompiledBank &compiled_bank, const AssetBank &asset_bank)

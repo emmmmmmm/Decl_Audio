@@ -192,6 +192,11 @@ namespace
             return true;
         }
 
+        [[nodiscard]] std::size_t Remaining() const noexcept
+        {
+            return data_.size() - cursor_;
+        }
+
     private:
         std::vector<std::uint8_t> data_;
         std::size_t cursor_ = 0;
@@ -211,9 +216,18 @@ namespace decl_audio::serialization
     bool WriteBankToFile(
         const char *output_path,
         const compiler::CompiledBank &bank,
-        const assets::AssetBank &asset_bank,
+        const std::vector<assets::EncodedAsset> &encoded_assets,
         std::vector<Diagnostic> &out_diagnostics)
     {
+        if (encoded_assets.size() != bank.asset_paths.size())
+        {
+            out_diagnostics.push_back(MakeError(output_path,
+                "encoded asset count " + std::to_string(encoded_assets.size()) +
+                " does not match bank asset count " + std::to_string(bank.asset_paths.size())));
+            return false;
+        }
+
+
         BinaryWriter w;
 
         w.Write(kBankMagic);
@@ -240,15 +254,16 @@ namespace decl_audio::serialization
         w.WriteStringMap(bank.parameter_name_to_id);
         w.WriteStringMap(bank.asset_name_to_id);
 
-        w.Write(static_cast<std::uint32_t>(asset_bank.buffers.size()));
-        for (const assets::DecodedBuffer &buf : asset_bank.buffers)
+        w.Write(static_cast<std::uint32_t>(encoded_assets.size()));
+        for (const assets::EncodedAsset &asset : encoded_assets)
         {
-            w.Write(buf.frame_count);
-            w.Write(buf.channel_count);
-            w.Write(buf.sample_rate);
-            w.Write(static_cast<std::uint32_t>(buf.samples.size()));
-            if (!buf.samples.empty())
-                w.WriteBytes(buf.samples.data(), buf.samples.size() * sizeof(float));
+            w.Write(static_cast<std::uint32_t>(asset.codec));
+            w.Write(asset.frame_count);
+            w.Write(asset.channel_count);
+            w.Write(asset.sample_rate);
+            w.Write(static_cast<std::uint64_t>(asset.bytes.size()));
+            if (!asset.bytes.empty())
+                w.WriteBytes(asset.bytes.data(), asset.bytes.size());
         }
 
         return w.FlushToFile(output_path, out_diagnostics);
@@ -399,25 +414,39 @@ namespace decl_audio::serialization
             return result;
         }
         abank.buffers.resize(buffer_count);
-        for (assets::DecodedBuffer &buf : abank.buffers)
+        assets::EncodedAsset encoded; // reused across assets to keep its byte capacity
+        for (std::uint32_t asset_index = 0; asset_index < buffer_count; ++asset_index)
         {
-            std::uint32_t sample_count = 0;
-            if (!r.Read(buf.frame_count, err) ||
-                !r.Read(buf.channel_count, err) ||
-                !r.Read(buf.sample_rate, err) ||
-                !r.Read(sample_count, err))
+            std::uint32_t codec = 0;
+            std::uint64_t byte_count = 0;
+            if (!r.Read(codec, err) ||
+                !r.Read(encoded.frame_count, err) ||
+                !r.Read(encoded.channel_count, err) ||
+                !r.Read(encoded.sample_rate, err) ||
+                !r.Read(byte_count, err))
             {
                 result.diagnostics.push_back(MakeError(bank_path, err));
                 return result;
             }
-            buf.samples.resize(sample_count);
-            if (sample_count > 0)
+            encoded.codec = static_cast<compiler::AssetCodec>(codec);
+            if (byte_count > r.Remaining())
             {
-                if (!r.ReadBytesInto(buf.samples.data(), sample_count * sizeof(float), err))
-                {
-                    result.diagnostics.push_back(MakeError(bank_path, err));
-                    return result;
-                }
+                result.diagnostics.push_back(MakeError(bank_path,
+                    "asset[" + std::to_string(asset_index) + "] payload overruns file (bytes=" +
+                    std::to_string(byte_count) + ")"));
+                return result;
+            }
+            encoded.bytes.resize(static_cast<std::size_t>(byte_count));
+            if (byte_count > 0 && !r.ReadBytesInto(encoded.bytes.data(), encoded.bytes.size(), err))
+            {
+                result.diagnostics.push_back(MakeError(bank_path, err));
+                return result;
+            }
+
+            if (!assets::DecodeEncodedAsset(encoded, abank.buffers[asset_index], err))
+            {
+                result.diagnostics.push_back(MakeError(bank_path, "asset[" + std::to_string(asset_index) + "]", err));
+                return result;
             }
         }
 

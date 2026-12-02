@@ -1,0 +1,36 @@
+{
+  "behaviors": [
+    {
+      "id": "loopcount.ignored",
+      "matchTags": [
+        "loopcount.ignored"
+      ],
+      "program": [
+        {
+          "type": "random",
+          "assets": [
+            "audio/test_48_24_1ch.wav",
+            "audio/test_48_24_2ch.wav"
+          ],
+          "loopCount": 3
+        },
+        {
+          "type": "oneshot",
+          "asset": "audio/test_48_24_1ch.wav",
+          "loopCount": 2
+        },
+        {
+          "type": "sequence",
+          "loopCount": 2,
+          "children": [
+            {
+              "type": "loop",
+              "asset": "audio/test_48_24_2ch.wav",
+              "loopCount": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

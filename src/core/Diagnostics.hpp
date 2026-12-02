@@ -71,6 +71,15 @@ namespace decl_audio
         return d;
     }
 
+    [[nodiscard]] inline Diagnostic MakeWarning(const SourceLocation &location, std::string message)
+    {
+        Diagnostic d;
+        d.severity = DiagnosticSeverity::Warning;
+        d.location = location;
+        d.message = std::move(message);
+        return d;
+    }
+
     [[nodiscard]] inline std::string FormatSourceLocation(const SourceLocation &location)
     {
         std::ostringstream stream;
